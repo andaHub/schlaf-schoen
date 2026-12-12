@@ -1,5 +1,5 @@
-﻿/* Offline-Zwischenspeicher: die App startet auch ohne Netz.
-   CACHE bei jeder Ã„nderung hochzÃ¤hlen, damit die neue Fassung ankommt. */
+/* Offline-Zwischenspeicher: die App startet auch ohne Netz.
+   CACHE bei jeder Änderung hochzählen, damit die neue Fassung ankommt. */
 var CACHE = 'schlaf-schoen-v2';
 var SHELL = [
   './',
