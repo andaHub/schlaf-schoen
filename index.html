@@ -68,6 +68,43 @@ body.dimmed{
 
 .wrap{max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 
+/* ---- Schließen ---- */
+.close{
+  position:fixed;
+  top:calc(env(safe-area-inset-top, 0px) + 10px);
+  right:calc(env(safe-area-inset-right, 0px) + 10px);
+  z-index:20;
+  display:flex;align-items:center;gap:7px;
+  min-height:40px;
+  padding:0 12px;
+  border-radius:999px;
+  background:rgba(255,255,255,.14);
+  border:1px solid var(--line-soft);
+  backdrop-filter:blur(8px);
+  color:var(--ink-soft);
+  font:inherit;font-size:.84rem;
+  cursor:pointer;
+  transition:background .2s ease, color .2s ease, border-color .2s ease;
+}
+.close:hover{color:var(--ink)}
+.close svg{width:15px;height:15px;flex:none}
+.close.armed{background:var(--moon);border-color:var(--moon);color:#2a1a04;font-weight:500}
+.closehint{
+  position:fixed;
+  top:calc(env(safe-area-inset-top, 0px) + 58px);
+  right:calc(env(safe-area-inset-right, 0px) + 10px);
+  z-index:20;
+  max-width:min(280px, calc(100vw - 32px));
+  margin:0;
+  padding:11px 13px;
+  border-radius:14px;
+  background:rgba(20,14,54,.92);
+  border:1px solid var(--line);
+  color:var(--ink-soft);
+  font-size:.8rem;line-height:1.45;
+  cursor:pointer;
+}
+
 /* ---- Kopf ---- */
 .masthead{text-align:center;padding-block:10px 4px}
 .brand{
@@ -361,6 +398,12 @@ img{max-width:100%}
 
 
 <div class="wrap">
+  <button class="close" id="close" type="button" aria-label="App schließen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    <span id="closetext" hidden></span>
+  </button>
+  <p class="closehint" id="closehint" hidden></p>
+
   <header class="masthead">
     <div class="brand">
       <div class="sheep" id="sheep" role="img" aria-label="Ein schlafendes Schaf"></div>
@@ -1048,6 +1091,37 @@ $('file').addEventListener('change', function(e){ addFiles(e.target.files); e.ta
 $('play').addEventListener('click', function(){ if(running){ setStatus('Läuft schon.'); return; } start(null); });
 $('stop').addEventListener('click', function(){ stopAll('Von Hand gestoppt.'); });
 $('resume').addEventListener('click', function(){ start(session && session.endAt > Date.now() ? session : null); });
+
+/* Schließen: läuft gerade etwas, fragt der Knopf einmal nach. */
+var closeArmed = false, closeTimer = null;
+function disarmClose(){
+  closeArmed = false;
+  clearTimeout(closeTimer);
+  $('close').classList.remove('armed');
+  $('closetext').hidden = true;
+  $('closetext').textContent = '';
+}
+$('close').addEventListener('click', function(){
+  if(running && !closeArmed){
+    closeArmed = true;
+    $('close').classList.add('armed');
+    $('closetext').textContent = 'Läuft noch — wirklich schließen?';
+    $('closetext').hidden = false;
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(disarmClose, 8000);
+    return;
+  }
+  disarmClose();
+  $('closehint').hidden = true;
+  if(running) stopAll('Beendet.');
+  else log('Geschlossen.');
+  try{ window.close(); }catch(e){}
+  setTimeout(function(){
+    $('closehint').textContent = 'Dein Browser lässt das Schließen aus der App heraus nicht zu. Die Wiedergabe ist gestoppt — mit der Zurück-Geste kommst du heraus.';
+    $('closehint').hidden = false;
+  }, 700);
+});
+$('closehint').addEventListener('click', function(){ this.hidden = true; });
 
 $('chips').addEventListener('click', function(e){
   var b = e.target.closest('.chip'); if(!b) return;
