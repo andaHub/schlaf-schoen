@@ -70,9 +70,15 @@ body.dimmed{
 
 /* ---- Kopf ---- */
 .masthead{text-align:center;padding-block:10px 4px}
+.brand{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:16px;
+}
 .sheep{
-  width:118px;height:118px;
-  margin:0 auto 14px;
+  width:96px;height:96px;flex:none;
+  margin:0;
   border-radius:27%;
   background:#F9E0C2 center/cover no-repeat;
   border:1px solid rgba(255,255,255,.28);
@@ -83,9 +89,10 @@ body.dimmed .sheep{opacity:.62;box-shadow:0 8px 22px rgba(0,0,0,.45)}
 h1{
   font-family:var(--font-d);
   font-weight:800;
-  font-size:clamp(2.4rem,11vw,3.2rem);
-  line-height:1.02;
+  font-size:clamp(2rem,9vw,2.7rem);
+  line-height:1.04;
   margin:0;
+  text-align:left;
   letter-spacing:-.01em;
   text-wrap:balance;
   text-shadow:0 2px 24px rgba(0,0,0,.25);
@@ -355,8 +362,10 @@ img{max-width:100%}
 
 <div class="wrap">
   <header class="masthead">
-    <div class="sheep" id="sheep" role="img" aria-label="Ein schlafendes Schaf"></div>
-    <h1>Schlaf<svg class="moon" viewBox="0 0 100 100" aria-hidden="true"><path d="M78 62A38 38 0 0 1 33 15a40 40 0 1 0 45 47z" fill="var(--moon)"/></svg><br>Schön</h1>
+    <div class="brand">
+      <div class="sheep" id="sheep" role="img" aria-label="Ein schlafendes Schaf"></div>
+      <h1>Schlaf<svg class="moon" viewBox="0 0 100 100" aria-hidden="true"><path d="M78 62A38 38 0 0 1 33 15a40 40 0 1 0 45 47z" fill="var(--moon)"/></svg><br>Schön</h1>
+    </div>
   </header>
 
   <section class="card">
