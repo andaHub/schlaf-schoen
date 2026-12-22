@@ -985,7 +985,6 @@ function renderLib(){
     pick.type = 'button'; pick.className = 'pick';
     pick.onclick = function(){
       S.last = s.id; saveS(); renderLib();
-      if(!running) setStatus('„' + s.name + '“ ausgewählt.');
     };
     var dot = document.createElement('span'); dot.className = 'dot';
     var txt2 = document.createElement('span'); txt2.className = 'rowtext';
@@ -1009,6 +1008,19 @@ function renderLib(){
     li.appendChild(pick); li.appendChild(btns);
     ul.appendChild(li);
   });
+  showSelection();
+}
+
+/* Neben dem Startknopf soll stehen, was gleich laufen wird. */
+function showSelection(){
+  if(running || editing || confirming) return;
+  var gewaehlt = null;
+  for(var i = 0; i < sounds.length; i++){
+    if(sounds[i].id === S.last){ gewaehlt = sounds[i]; break; }
+  }
+  if(gewaehlt) setStatus('Bereit: „' + gewaehlt.name + '“');
+  else if(sounds.length) setStatus('Wähle einen Klang aus.');
+  else setStatus('Noch kein Klang hinzugefügt.');
 }
 
 function loadLib(){
@@ -1049,10 +1061,16 @@ function addFiles(files){
       });
     }).catch(function(){});
   }
+  var ersteNeue = null;
   var step = function(i){
     if(i >= list.length){
-      setStatus(list.length === 1 ? 'Gespeichert.' : list.length + ' Dateien gespeichert.');
-      return loadLib();
+      // Neu hinzugefügtes wird gleich ausgewählt, sonst zeigt der Haken noch
+      // auf die alte Datei, während man die neue abspielen will.
+      if(ersteNeue && !running){ S.last = ersteNeue; saveS(); }
+      return loadLib().then(function(){
+        if(running) return;
+        setStatus(list.length === 1 ? 'Gespeichert und ausgewählt.' : list.length + ' Dateien gespeichert.');
+      });
     }
     var f = list[i];
     audioSeconds(f).then(function(sec){
@@ -1063,7 +1081,7 @@ function addFiles(files){
       };
       return putSound(rec).then(function(){
         log('Hinzugefügt: „' + rec.name + '“ (' + (mmss(sec) || fileSize(f.size)) + ').');
-        if(!S.last){ S.last = rec.id; saveS(); }
+        if(!ersteNeue) ersteNeue = rec.id;
         step(i+1);
       });
     }).catch(function(err){
