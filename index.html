@@ -697,7 +697,13 @@ function crossfade(dur){
     setGain(nxt.g, 1);
     xfading = false;
   }, dur*1000 + 400);
-  log('Überblendung — nahtlos weiter.');
+  // Nicht jede Überblendung ins Protokoll, sonst verdrängt die Routine das
+  // Seltene. Nur mitzählen, und zwar dauerhaft, damit die Zahl auch einen
+  // Absturz übersteht.
+  if(session){
+    session.xf = (session.xf || 0) + 1;
+    saveSession();
+  }
 }
 
 function wake(on){
@@ -850,8 +856,21 @@ function startFade(){
   log('Blendet jetzt langsam aus (' + Math.round(sec) + ' s).');
 }
 
+function xfText(){
+  var n = (session && session.xf) || 0;
+  return n + (n === 1 ? ' Überblendung' : ' Überblendungen');
+}
+function bilanz(){
+  if(!session) return '';
+  var teile = [xfText()];
+  if(recoveries) teile.push(recoveries + (recoveries === 1 ? ' Neustart' : ' Neustarts'));
+  else teile.push('keine Störung');
+  return ' (' + teile.join(', ') + ')';
+}
+
 function stopAll(reason, quiet){
   var wasRunning = running;
+  var schluss = reason + (wasRunning ? bilanz() : '');
   running = false;
   if(ctx && master){
     try{
@@ -872,7 +891,7 @@ function stopAll(reason, quiet){
   $('now').hidden = true;
   $('resume').hidden = true;
   if('mediaSession' in navigator){ try{ navigator.mediaSession.playbackState = 'paused'; }catch(e){} }
-  if(wasRunning && !quiet) log(reason, 'g');
+  if(wasRunning && !quiet) log(schluss, 'g');
   setStatus(wasRunning ? reason : 'Bereit.');
 }
 
@@ -1222,12 +1241,12 @@ loadLib().then(function(){
   var now = Date.now();
   var lastBeat = LS.get('ss.beat', 0);
   if(now >= session.endAt){
-    log('Beim Öffnen: die eingestellte Zeit war bereits abgelaufen.');
+    log('Beim Öffnen: die eingestellte Zeit war bereits abgelaufen (' + xfText() + ' gelaufen).');
     session = null; saveSession(); LS.del('ss.beat');
     return;
   }
   if(lastBeat && now - lastBeat > 45000){
-    log('Unterbrochen. Letztes Lebenszeichen um ' + clock(lastBeat) + ', das ist ' + dur2(now - lastBeat) + ' her.', 'e');
+    log('Unterbrochen. Letztes Lebenszeichen um ' + clock(lastBeat) + ', das ist ' + dur2(now - lastBeat) + ' her. Bis dahin ' + xfText() + '.', 'e');
   }
   S.last = session.id; saveS();
   setStatus('Die Nacht lief noch — wird fortgesetzt …');
