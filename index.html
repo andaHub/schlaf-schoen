@@ -486,10 +486,6 @@ img{max-width:100%}
         <input type="checkbox" id="awake">
         <span class="ct"><b>Bildschirm anlassen</b><span class="hint">Verhindert Abbrüche am zuverlässigsten, braucht aber Strom. Nur am Ladekabel sinnvoll.</span></span>
       </label>
-      <label class="check" for="autoresume">
-        <input type="checkbox" id="autoresume">
-        <span class="ct"><b>Nach dem Wecker weiterlaufen</b><span class="hint">Normalerweise hält das Rauschen an, sobald der Wecker klingelt, und wartet auf dich. Mit dieser Einstellung läuft es von selbst weiter.</span></span>
-      </label>
     </div>
   </details>
 
@@ -612,7 +608,7 @@ function renderLog(){
 }
 
 /* ---------------- Einstellungen & Sitzung ---------------- */
-var S = LS.get('ss.settings', {h:8, m:30, vol:70, xf:3, fade:true, dim:true, awake:false, autoresume:false, last:null});
+var S = LS.get('ss.settings', {h:8, m:30, vol:70, xf:3, fade:true, dim:true, awake:false, last:null});
 function saveS(){ LS.set('ss.settings', S); }
 var session = LS.get('ss.session', null);
 function saveSession(){ if(session) LS.set('ss.session', session); else LS.del('ss.session'); }
@@ -870,11 +866,6 @@ function uebernommen(){
   if(!uebernahmeGemeldet){
     uebernahmeGemeldet = true;
     log('Eine andere App hat den Ton übernommen — vermutlich der Wecker.');
-  }
-  if(S.autoresume){
-    var r = decks[act].el.play();
-    if(r && r.catch) r.catch(function(){});
-    return;
   }
   running = false;
   for(var i = 0; i < decks.length; i++){ try{ decks[i].el.pause(); }catch(e){} }
@@ -1246,7 +1237,6 @@ $('awake').addEventListener('change', function(e){
   S.awake = e.target.checked; saveS();
   if(running) wake(S.awake);
 });
-$('autoresume').addEventListener('change', function(e){ S.autoresume = e.target.checked; saveS(); });
 
 $('copylog').addEventListener('click', function(){
   var text = logData.map(function(e){ return clock(e.t) + '  ' + e.m; }).join('\n');
@@ -1286,7 +1276,6 @@ $('xf').value = S.xf; $('xfval').textContent = (+S.xf).toFixed(1).replace('.', '
 $('fade').checked = !!S.fade;
 $('dim').checked = !!S.dim;
 $('awake').checked = !!S.awake;
-$('autoresume').checked = !!S.autoresume;
 renderLog();
 
 timer = setInterval(tick, 500);
