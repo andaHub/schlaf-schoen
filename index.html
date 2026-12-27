@@ -486,6 +486,10 @@ img{max-width:100%}
         <input type="checkbox" id="awake">
         <span class="ct"><b>Bildschirm anlassen</b><span class="hint">Verhindert Abbrüche am zuverlässigsten, braucht aber Strom. Nur am Ladekabel sinnvoll.</span></span>
       </label>
+      <label class="check" for="autoresume">
+        <input type="checkbox" id="autoresume">
+        <span class="ct"><b>Nach dem Wecker weiterlaufen</b><span class="hint">Normalerweise hält das Rauschen an, sobald der Wecker klingelt, und wartet auf dich. Mit dieser Einstellung läuft es von selbst weiter.</span></span>
+      </label>
     </div>
   </details>
 
@@ -608,7 +612,7 @@ function renderLog(){
 }
 
 /* ---------------- Einstellungen & Sitzung ---------------- */
-var S = LS.get('ss.settings', {h:8, m:30, vol:70, xf:3, fade:true, dim:true, awake:false, last:null});
+var S = LS.get('ss.settings', {h:8, m:30, vol:70, xf:3, fade:true, dim:true, awake:false, autoresume:false, last:null});
 function saveS(){ LS.set('ss.settings', S); }
 var session = LS.get('ss.session', null);
 function saveSession(){ if(session) LS.set('ss.session', session); else LS.del('ss.session'); }
@@ -618,7 +622,7 @@ function $(id){ return document.getElementById(id); }
 /* ---------------- Audio ---------------- */
 var ctx=null, master=null, decks=[], act=0, objUrl=null;
 var xfading=false, fading=false, running=false;
-var lastPos=-1, lastMove=0, recoveries=0, beatAt=0;
+var lastPos=-1, lastMove=0, recoveries=0, beatAt=0, pausedSince=0, uebernahmeGemeldet=false, vonHand=false;
 var wakeLock=null, timer=null, curName='';
 
 function engine(){
@@ -813,6 +817,7 @@ function start(resumeOf){
     var okay = function(){
       running = true; fading = false; xfading = false;
       recoveries = 0; lastPos = -1; lastMove = Date.now();
+      pausedSince = 0; uebernahmeGemeldet = false;
       session = resumeOf || {id: rec.id, endAt: Date.now() + (t.h*3600 + t.m*60)*1000, startedAt: Date.now()};
       if(session.fadeMs === undefined){
         var total = session.endAt - (session.startedAt || Date.now());
@@ -825,7 +830,10 @@ function start(resumeOf){
       if(S.dim) document.body.classList.add('dimmed');
       $('play').classList.add('live');
       $('resume').hidden = true;
-      if(resumeOf) log('Automatisch fortgesetzt — läuft bis ' + clock(session.endAt) + '.', 'g');
+      if(resumeOf){
+        log((vonHand ? 'Von Hand fortgesetzt' : 'Automatisch fortgesetzt') + ' — läuft bis ' + clock(session.endAt) + '.', 'g');
+        vonHand = false;
+      }
       else log('Gestartet: „' + rec.name + '“, bis ' + clock(session.endAt) + '.', 'g');
       setStatus('Läuft.');
       tick();
@@ -854,6 +862,29 @@ function startFade(){
     master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + sec);
   }catch(e){}
   log('Blendet jetzt langsam aus (' + Math.round(sec) + ' s).');
+}
+
+/* Eine andere App hat den Ton übernommen — in aller Regel der Wecker.
+   Keine Fehlfunktion, also auch keine gelbe Warnung. */
+function uebernommen(){
+  if(!uebernahmeGemeldet){
+    uebernahmeGemeldet = true;
+    log('Eine andere App hat den Ton übernommen — vermutlich der Wecker.');
+  }
+  if(S.autoresume){
+    var r = decks[act].el.play();
+    if(r && r.catch) r.catch(function(){});
+    return;
+  }
+  running = false;
+  for(var i = 0; i < decks.length; i++){ try{ decks[i].el.pause(); }catch(e){} }
+  wake(false);
+  document.body.classList.remove('dimmed');
+  $('play').classList.remove('live');
+  $('resume').hidden = false;
+  if('mediaSession' in navigator){ try{ navigator.mediaSession.playbackState = 'paused'; }catch(e){} }
+  setStatus('Angehalten. Tippe auf „Wiedergabe fortsetzen“, wenn es weitergehen soll.');
+  saveSession();
 }
 
 function xfText(){
@@ -912,7 +943,11 @@ function tick(){
   var d = decks[act], el = d.el;
 
   if(ctx.state === 'suspended'){
-    ctx.resume().then(function(){ log('Tonausgabe war angehalten, wieder aufgenommen.', 'w'); }).catch(function(){});
+    // Hängt der Ton, weil eine andere App ihn übernommen hat, ist das keine
+    // Warnung wert — darum kümmert sich weiter unten uebernommen().
+    ctx.resume().then(function(){
+      if(!el.paused) log('Tonausgabe war angehalten, wieder aufgenommen.', 'w');
+    }).catch(function(){});
   }
 
   if(el.duration && isFinite(el.duration)){
@@ -923,16 +958,31 @@ function tick(){
     }
   }
 
-  // Wächter
+  // Wächter. Zwei verschiedene Fälle, die man auseinanderhalten muss:
+  //
+  // el.paused === true  heißt, eine andere App hat den Ton übernommen —
+  //   der Wecker, ein Anruf, ein Video. Android pausiert uns dann sauber.
+  //   Das ist kein Fehler, sondern normales Verhalten.
+  //
+  // el.paused === false, aber die Zeit läuft nicht weiter: echter Hänger.
   if(!xfading){
-    var p = el.currentTime;
-    if(Math.abs(p - lastPos) > 0.05){ lastPos = p; lastMove = now; }
-    else if(now - lastMove > 5000){
-      recoveries++;
-      lastMove = now;
-      log('Ton stand still — Neustartversuch ' + recoveries + '.', 'w');
-      var r = el.play();
-      if(r && r.catch) r.catch(function(err){ log('Neustart blockiert: ' + err.name, 'e'); });
+    if(el.paused){
+      // Zwei Sekunden Geduld, damit ein ganz normaler Startmoment nicht
+      // schon als Übernahme gilt.
+      if(!pausedSince) pausedSince = now;
+      else if(now - pausedSince > 2000) uebernommen();
+    } else {
+      pausedSince = 0;
+      uebernahmeGemeldet = false;
+      var p = el.currentTime;
+      if(Math.abs(p - lastPos) > 0.05){ lastPos = p; lastMove = now; }
+      else if(now - lastMove > 5000){
+        recoveries++;
+        lastMove = now;
+        log('Ton stand still — Neustartversuch ' + recoveries + '.', 'w');
+        var r = el.play();
+        if(r && r.catch) r.catch(function(err){ log('Neustart blockiert: ' + err.name, 'e'); });
+      }
     }
   }
 
@@ -1127,7 +1177,10 @@ function showStorage(){
 $('file').addEventListener('change', function(e){ addFiles(e.target.files); e.target.value = ''; });
 $('play').addEventListener('click', function(){ if(running){ setStatus('Läuft schon.'); return; } start(null); });
 $('stop').addEventListener('click', function(){ stopAll('Von Hand gestoppt.'); });
-$('resume').addEventListener('click', function(){ start(session && session.endAt > Date.now() ? session : null); });
+$('resume').addEventListener('click', function(){
+  vonHand = true;
+  start(session && session.endAt > Date.now() ? session : null);
+});
 
 /* Schließen: läuft gerade etwas, fragt der Knopf einmal nach. */
 var closeArmed = false, closeTimer = null;
@@ -1193,6 +1246,7 @@ $('awake').addEventListener('change', function(e){
   S.awake = e.target.checked; saveS();
   if(running) wake(S.awake);
 });
+$('autoresume').addEventListener('change', function(e){ S.autoresume = e.target.checked; saveS(); });
 
 $('copylog').addEventListener('click', function(){
   var text = logData.map(function(e){ return clock(e.t) + '  ' + e.m; }).join('\n');
@@ -1232,6 +1286,7 @@ $('xf').value = S.xf; $('xfval').textContent = (+S.xf).toFixed(1).replace('.', '
 $('fade').checked = !!S.fade;
 $('dim').checked = !!S.dim;
 $('awake').checked = !!S.awake;
+$('autoresume').checked = !!S.autoresume;
 renderLog();
 
 timer = setInterval(tick, 500);
